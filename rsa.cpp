@@ -8,21 +8,36 @@ using namespace std;
 
 typedef unsigned long long uint64; // 64 bits: 0 to about 1.8 x 10^19
 
+//helper for B0
+uint64 add_UINT64(uint64 a, uint64 b, uint64 m) {
+    if (a >= m - b) {
+        return a - (m - b);
+    }
+    return a + b;
+}
 uint64 mul_mod(uint64 a, uint64 b, uint64 m) // B0
 {
+    if (m == 0) {
+        throw std::invalid_argument("Undefined (m=0)");
+    }
     a = a % m;
     b = b % m;
     uint64 result = 0;
     while (b > 0)
     {
-        if (b % 2 != 0) result = (result + a) % m;
-        a = (a + a) % m;
+        if (b % 2 != 0) result = add_UINT64(result, a, m);
+        /*if (b % 2 != 0) result = (result + a) % m;    //edge case: may cause overflow issues
+        a = (a + a) % m;*/
+        a = add_UINT64(a, a, m);
         b = b / 2;
     }
     return result;
 }
 uint64 mod_exp(uint64 b, uint64 n, uint64 m) // B1
 {
+    if (m == 0) {
+        throw std::invalid_argument("Undefined (m=0)");
+    }
     uint64 x = 1 % m;
     uint64 power = b % m;
     while (n > 0)
@@ -64,6 +79,12 @@ long long extended_gcd(long long a, long long b, long long& s, long long& t) // 
 }
 
 uint64 mod_inverse(uint64 a, uint64 m) { // B4
+    if (m == 0) {
+        throw std::invalid_argument("Undefined (m=0)");
+    }
+    if (m > LLONG_MAX || a>LLONG_MAX) {
+        throw std::invalid_argument("Parameters outside acceptable range");
+    }
     long long s, t;
     if (extended_gcd(a, m, s, t) != 1) {
         throw std::invalid_argument("no inverse");
@@ -79,7 +100,7 @@ bool is_prime(uint64 n) { // B5
     if (n < 2) {
         return false;
     }
-    for (uint64 d = 2; d * d <= n;d++) {
+    for (uint64 d = 2; d <= n / d; d++) {
         if (n % d == 0) {
             return false;
         }
@@ -91,7 +112,20 @@ bool is_prime(uint64 n) { // B5
 
 void generate_keys(uint64 p, uint64 q, uint64 e, uint64& n, uint64& d) // B6
 {
+    if (p >= UINT64_MAX || q >= UINT64_MAX || e >= UINT64_MAX || n >= UINT64_MAX || d >= UINT64_MAX) {
+        throw std::invalid_argument("Parameters outside the acceptable range.");
+    }
+    if (p == q) {
+        throw std::invalid_argument("p and q must be distinct");
+    }
+    if (p * q > UINT64_MAX) {
+        throw std::invalid_argument("Parameters cannot be processed. Overflow risk");
+    }
+    if ((p - 1) * (q-1) > UINT64_MAX) {
+        throw std::invalid_argument("Parameters cannot be processed. Overflow risk");
+    }
     uint64 euler_tolent = (p - 1) * (q - 1);
+
     if (!is_prime(p) || !is_prime(q) || p == q || e <= 1 || e >= euler_tolent || gcd(e, euler_tolent) != 1)  throw std::invalid_argument("Invalid parameters.");
     n = p * q;
     d = mod_inverse(e, euler_tolent);
@@ -99,13 +133,13 @@ void generate_keys(uint64 p, uint64 q, uint64 e, uint64& n, uint64& d) // B6
 
 
 uint64 encrypt(uint64 M, uint64 n, uint64 e) { // B7
-    if (M >= n) {
+    if (M >= n || n==0 ||M<0) {
         throw invalid_argument("Invalid parameters");
     }
     return mod_exp(M, e, n);
 }
 uint64 decrypt(uint64 C, uint64 n, uint64 d) { // B7
-    if (C >= n) {
+    if (C >= n || n==0|| C<0) {
         throw invalid_argument("Invalid parameters");
     }
     return mod_exp(C, d, n);
@@ -114,13 +148,18 @@ uint64 decrypt(uint64 C, uint64 n, uint64 d) { // B7
 
 int block_size(uint64 n) {
     if (n <= 25) {
-        throw invalid_argument("ERROR: you crazy?");
+        throw invalid_argument("ERROR: n must be greater than 25");
     }
     uint64 z = 25;     //z = z·100 + 25
     int k = 0;
-    while (z < n) {
-        k++;
+    while (k<9&& z < n) {   //maximum block size can be 9
+        if (z > (UINT64_MAX - 25) / 100){
+            break;
+        }
         z = (z * 100) + 25;
+        if (z < n) {
+            k++;
+        }
     }
     return k;
 }
@@ -128,8 +167,9 @@ string encrypt_text(const std::string& text, uint64 n, uint64 e) { // B8
     int k = block_size(n);
     string newText = "";
     for (int i = 0;i < (int)text.length();i++) {
-        if (isalpha(text[i])) {
-            newText += toupper(text[i]);
+        unsigned char ch = static_cast<unsigned char>(text[i]);         //in case character values<0
+        if (isalpha(ch)) {
+            newText += static_cast<char>(toupper(ch));
         }
     }
     while (newText.length() % k != 0) {     //while it is not a multiple of k
@@ -162,6 +202,9 @@ string encrypt_text(const std::string& text, uint64 n, uint64 e) { // B8
 string decrypt_text(const std::string& blocks, uint64 n, uint64 d) { // B8
     uint64 num = 0;
     int k = block_size(n);
+    if (blocks.empty()) {
+        return "";
+    }
     string newtext = "";
     uint64 M;
     for (int i = 0; i < (int)blocks.length(); i++) {
