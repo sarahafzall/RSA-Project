@@ -1,8 +1,8 @@
 # RSA-Project
 ## About
-This project implements the RSA (Rivest–Shamir–Adleman) public-key cryptosystem in C++17.
+This project implements the RSA (Rivest–Shamir–Adleman) public-key cryptography using C++.
 
-It demonstrates RSA key generation, encryption, decryption, modular arithmetic, and basic cryptanalysis through a factorization attack.
+It demonstrates RSA key generation, encryption, decryption, modular arithmetic.
 
 ## Features
 
