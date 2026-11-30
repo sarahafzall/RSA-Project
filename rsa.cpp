@@ -4,6 +4,8 @@
 #include "rsa.h"
 #include <string>
 #include <vector>
+#include <climits>
+#include <cstdint>
 using namespace std;
 
 typedef unsigned long long uint64; // 64 bits: 0 to about 1.8 x 10^19
@@ -112,16 +114,10 @@ bool is_prime(uint64 n) { // B5
 
 void generate_keys(uint64 p, uint64 q, uint64 e, uint64& n, uint64& d) // B6
 {
-    if (p >= UINT64_MAX || q >= UINT64_MAX || e >= UINT64_MAX || n >= UINT64_MAX || d >= UINT64_MAX) {
+    if (p >= UINT64_MAX || q >= UINT64_MAX || e >= UINT64_MAX) {
         throw std::invalid_argument("Parameters outside the acceptable range.");
     }
-    if (p == q) {
-        throw std::invalid_argument("p and q must be distinct");
-    }
-    if (p * q > UINT64_MAX) {
-        throw std::invalid_argument("Parameters cannot be processed. Overflow risk");
-    }
-    if ((p - 1) * (q-1) > UINT64_MAX) {
+    if (p > UINT64_MAX / q) {
         throw std::invalid_argument("Parameters cannot be processed. Overflow risk");
     }
     uint64 euler_tolent = (p - 1) * (q - 1);
@@ -133,13 +129,13 @@ void generate_keys(uint64 p, uint64 q, uint64 e, uint64& n, uint64& d) // B6
 
 
 uint64 encrypt(uint64 M, uint64 n, uint64 e) { // B7
-    if (M >= n || n==0 ||M<0) {
+    if (M >= n || n==0) {
         throw invalid_argument("Invalid parameters");
     }
     return mod_exp(M, e, n);
 }
 uint64 decrypt(uint64 C, uint64 n, uint64 d) { // B7
-    if (C >= n || n==0|| C<0) {
+    if (C >= n || n==0) {
         throw invalid_argument("Invalid parameters");
     }
     return mod_exp(C, d, n);
@@ -151,15 +147,12 @@ int block_size(uint64 n) {
         throw invalid_argument("ERROR: n must be greater than 25");
     }
     uint64 z = 25;     //z = z·100 + 25
-    int k = 0;
-    while (k<9&& z < n) {   //maximum block size can be 9
-        if (z > (UINT64_MAX - 25) / 100){
-            break;
-        }
-        z = (z * 100) + 25;
-        if (z < n) {
-            k++;
-        }
+    int k = 1;
+    while (k < 9) {
+        uint64 k2 = (z * 100) + 25;     //k = 9 means z < 10^18, never overflows
+        if (k2 >= n) break;
+        z = k2;
+        k++;
     }
     return k;
 }
@@ -199,49 +192,44 @@ string encrypt_text(const std::string& text, uint64 n, uint64 e) { // B8
     }
     return ciphertext;
 }
-string decrypt_text(const std::string& blocks, uint64 n, uint64 d) { // B8
-    uint64 num = 0;
-    int k = block_size(n);
-    if (blocks.empty()) {
-        return "";
+
+
+// decrypts one number and appends its k letters to out
+static void append_block(string& out, uint64 num, uint64 n, uint64 d, int k) {
+    uint64 M = decrypt(num, n, d);
+    string chars(k, 'A');
+    for (int j = k - 1; j >= 0; j--) {      // right to left
+        uint64 val = M % 100;
+        if (val > 25) throw invalid_argument("wrong key: bad letter code");
+        chars[j] = (char)('A' + val);
+        M = M / 100;
     }
-    string newtext = "";
-    uint64 M;
-    for (int i = 0; i < (int)blocks.length(); i++) {
-        if (blocks[i] == ' ') { // number complete
-            M = decrypt(num, n, d);
-            string block_chars(k, 'A');
-            for (int j = k - 1; j >= 0; j--) {
-                uint64 val = M % 100;
-                if (val > 25) {
-                    throw invalid_argument("the key is wrong");
-                }
-                block_chars[j] = static_cast<char>('A' + val);
-                M = M / 100;
+    if (M != 0) throw invalid_argument("wrong key: block too large");
+    out += chars;
+}
+string decrypt_text(const string& blocks, uint64 n, uint64 d) {         //B8
+    int k = block_size(n);
+    string out;
+    uint64 num = 0;
+    bool have_digits = false;
+    for (size_t i = 0; i < blocks.length(); i++) {
+        char c = blocks[i];
+        if (c >= '0' && c <= '9') {
+            if (num > (UINT64_MAX - 9) / 10) throw invalid_argument("number too large");
+            num = num * 10 + (uint64)(c - '0');
+            have_digits = true;
+        }
+        else if (c == ' ') {
+            if (have_digits) {   // number complete
+                append_block(out, num, n, d, k);
+                num = 0;
+                have_digits = false;
             }
-            if (M != 0) {
-                throw invalid_argument("the key is wrong");
-            }
-            newtext += block_chars;
-            num = 0;
         }
         else {
-            num = (num * 10) + (blocks[i] - '0');
+            throw invalid_argument("ciphertext may contain only digits and spaces");
         }
     }
-    // processing last block
-    if (!blocks.empty() && blocks.back() != ' ') {
-        M = decrypt(num, n, d);
-        string block_chars(k, 'A');
-        for (int j = k - 1; j >= 0; j--) {
-            uint64 val = M % 100;
-            if (val > 25) {
-                throw invalid_argument("the key is wrong");
-            }
-            block_chars[j] = static_cast<char>('A' + val);
-            M = M / 100;
-        }
-        newtext += block_chars;
-    }
-    return newtext;
+    if (have_digits) append_block(out, num, n, d, k);   // last number
+    return out;
 }
