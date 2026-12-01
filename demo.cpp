@@ -1,20 +1,22 @@
 #include <iostream>
 #include <string>
+#include <limits>
 #include "rsa.h"
 using namespace std;
 
+
 void demoEncrypt(string cleaned, int k) {
-    while (cleaned.size() % k != 0) {
+	while (cleaned.size() % k != 0) {
 		cleaned += 'X';
 	}
-    for (size_t s = 0; s < cleaned.size(); s += k) {
-        if (s){
+	for (size_t s = 0; s < cleaned.size(); s += k) {
+		if (s) {
 			cout << " ";
 		}
-        for (int j = 0; j < k; j++) {
-            int v = cleaned[s + j] - 'A';
-            cout << v / 10 << v % 10;
-        }
+		for (int j = 0; j < k; j++) {
+			int v = cleaned[s + j] - 'A';
+			cout << v / 10 << v % 10;
+		}
 	}
 }
 
@@ -22,12 +24,42 @@ void demoEncrypt(string cleaned, int k) {
 int main() {
 	uint64 p, q, e, n, d;
 	while (true) {
-		cout << "\nEnter p: ";
-		cin >> p;
-		cout << "\nEnter q: ";
-		cin >> q;
-		cout << "\nEnter e: ";
-		cin >> e;
+		while (true) {
+			cout << "\nEnter p: ";
+			cin >> p;
+			if (!cin.fail()) {
+				break;
+			}
+			else {
+				cout << "\nNumbers only.";
+				std::cin.clear();
+				std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+			}
+		}
+		while (true) {
+			cout << "\nEnter q: ";
+			cin >> q;
+			if (!cin.fail()) {
+				break;
+			}
+			else {
+				cout << "\nNumbers only.";
+				std::cin.clear();
+				std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+			}
+		}
+		while (true) {
+			cout << "\nEnter e: ";
+			cin >> e;
+			if (!cin.fail()) {
+				break;
+			}
+			else {
+				cout << "\nNumbers only.";
+				std::cin.clear();
+				std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+			}
+		}
 		try {
 			generate_keys(p, q, e, n, d);
 			break;
@@ -44,7 +76,7 @@ int main() {
 
 	cout << "\nMessage: ";
 	string message;
-	cin.ignore();
+	cin.ignore(numeric_limits<streamsize>::max(), '\n');
 	getline(cin, message);
 	string cleaned = "";
 	cout << "\nCleaned: ";
@@ -55,7 +87,9 @@ int main() {
 	}
 	cout << cleaned;
 	cout << "\nPlaintext: ";
-	demoEncrypt(cleaned,block_size(n));
+
+
+	demoEncrypt(cleaned, block_size(n));
 	string cipher = encrypt_text(message, n, e);
 	cout << "\nCipher Text: " << cipher;
 	cout << "\nDecrypted: " << decrypt_text(cipher, n, d);
