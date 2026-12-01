@@ -117,6 +117,9 @@ void generate_keys(uint64 p, uint64 q, uint64 e, uint64& n, uint64& d) // B6
     if (p >= UINT64_MAX || q >= UINT64_MAX || e >= UINT64_MAX) {
         throw std::invalid_argument("Parameters outside the acceptable range.");
     }
+    if (p < 2 || q < 2 || e <= 1){
+        throw std::invalid_argument("Invalid parameters.");
+    }
     if (p > UINT64_MAX / q) {
         throw std::invalid_argument("Parameters cannot be processed. Overflow risk");
     }
