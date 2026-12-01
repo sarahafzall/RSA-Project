@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>rsa. a quiet cipher</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0b0a0f; --panel:#131119; --panel2:#17141f; --line:rgba(188,164,224,.28);
+  --lav:#b9a3df; --lav-soft:#8f7bb8; --ink:#ece7f6; --muted:#9a8fb0; --ok:#b9a3df;
+  color-scheme: dark;
+}
+*{box-sizing:border-box;}
+html,body{height:100%;}
+html{scroll-padding-top:env(safe-area-inset-top,0px);}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:'Jost',system-ui,sans-serif; font-size:16px; line-height:1.6;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  overflow-x:hidden;
+}
+h1,h2{font-family:'Cormorant Garamond',Georgia,serif; font-weight:600; margin:0;}
+a{color:inherit;}
+.wrap{max-width:860px; margin:0 auto; padding:0 28px;}
+
+/* nav */
+.nav{position:sticky; top:0; z-index:5; padding:16px 0 0; background:linear-gradient(var(--bg) 70%, transparent);}
+.nav::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top,0px); background:var(--bg); z-index:10;}
+.nav-inner{display:flex; gap:10px; flex-wrap:wrap; justify-content:center;}
+.nav a{
+  border:1px solid var(--line); padding:7px 18px; border-radius:999px;
+  font-size:13px; letter-spacing:.03em; text-decoration:none; color:var(--muted);
+  transition:color .2s, border-color .2s;
+}
+.nav a:hover,.nav a:focus-visible{color:var(--ink); border-color:var(--lav);}
+
+/* hero */
+.hero{padding:70px 0 40px;}
+.hero-grid{display:grid; grid-template-columns:1.1fr .9fr; gap:34px; align-items:center;}
+.badge{display:inline-flex; align-items:center; gap:8px; font-size:12.5px; color:var(--lav); border:1px solid var(--line); padding:6px 14px; border-radius:999px; margin-bottom:22px;}
+.hero h1{font-size:clamp(2.6rem,6vw,4.2rem); line-height:1.02; letter-spacing:-.01em;}
+.hero h1 em{font-style:italic; color:var(--lav);}
+.hero p.sub{color:var(--muted); max-width:46ch; margin-top:18px; font-size:16.5px;}
+.hero-panel{
+  position:relative; aspect-ratio:1/1.05; border:1px solid var(--line); border-radius:4px;
+  background:
+    repeating-linear-gradient(135deg, rgba(185,163,223,.08) 0 2px, transparent 2px 26px),
+    linear-gradient(160deg,#1a1624 0%, #0e0c13 55%, #1c1726 100%);
+  overflow:hidden;
+}
+.hero-panel::after{
+  content:"n = p · q"; position:absolute; right:-6px; bottom:14px; font-family:'Cormorant Garamond',serif;
+  font-style:italic; font-size:16vw; color:rgba(236,231,246,.06); line-height:1; white-space:nowrap;
+}
+.hero-panel .orbit{position:absolute; inset:0; display:flex; align-items:center; justify-content:center;}
+.hero-panel .ring{width:56%; aspect-ratio:1; border:1px solid var(--line); border-radius:50%; display:flex; align-items:center; justify-content:center; animation:spin 22s linear infinite;}
+.hero-panel .ring::before{content:"✴"; font-size:34px; color:var(--lav);}
+@keyframes spin{to{transform:rotate(360deg);}}
+@media (prefers-reduced-motion:reduce){.hero-panel .ring{animation:none;} .track-ball{animation:none;} .track-node.active .dot{animation:none;}}
+
+/* panels */
+.panel{padding:52px 0; border-top:1px solid var(--line);}
+.panel h2{font-size:1.9rem; margin-bottom:24px; font-style:italic;}
+
+/* form */
+.form-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:16px 18px;}
+label{display:flex; flex-direction:column; gap:7px; font-size:12.5px; color:var(--muted); letter-spacing:.02em;}
+label.full{grid-column:1/-1;}
+input{
+  background:var(--panel); border:1px solid var(--line); color:var(--ink); border-radius:3px;
+  padding:11px 13px; font-family:'Jost',sans-serif; font-size:15px; outline:none; transition:border-color .2s;
+}
+input:focus-visible{border-color:var(--lav);}
+button{
+  font-family:'Jost',sans-serif; font-size:13.5px; letter-spacing:.02em; cursor:pointer;
+  background:transparent; border:1px solid var(--line); color:var(--ink); border-radius:3px;
+  padding:11px 20px; transition:border-color .2s, background .2s, color .2s;
+}
+button:hover:not(:disabled){border-color:var(--lav); color:var(--lav);}
+button:disabled{opacity:.35; cursor:not-allowed;}
+button.primary{background:var(--lav); color:#161020; border-color:var(--lav); font-weight:500;}
+button.primary:hover{background:#cab9ea; color:#161020;}
+#btn-run{margin-top:22px;}
+.err{color:#e2a3a3; font-size:13.5px; min-height:1.4em; margin-top:10px;}
+
+.setup-grid{display:grid; grid-template-columns:1.3fr .8fr; gap:30px; align-items:start;}
+.setup-illustration{border:1px solid var(--line); border-radius:4px; padding:18px; background:var(--panel); text-align:center;}
+.setup-illustration svg{width:100%; max-width:190px; height:auto;}
+.setup-illustration p{color:var(--muted); margin:14px 0 0; font-style:italic; font-family:'Cormorant Garamond',serif; font-size:14px;}
+
+/* keys */
+.keys-grid{display:grid; grid-template-columns:repeat(5,1fr); gap:14px;}
+.key-card{border:1px solid var(--line); border-radius:3px; padding:16px 14px; background:var(--panel); text-align:center;}
+.key-card span{display:block; font-size:11.5px; color:var(--muted); margin-bottom:8px; font-style:italic; font-family:'Cormorant Garamond',serif; font-size:15px;}
+.key-card strong{font-size:15px; word-break:break-all; font-weight:500; transition:color .3s;}
+.key-card strong.lit{color:var(--lav);}
+
+/* process */
+.process-head{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:22px;}
+.process-head h2{margin-bottom:0;}
+.key-icon{width:64px; height:auto; flex-shrink:0;}
+
+.track-row{position:relative; display:flex; justify-content:space-between; margin:0 0 36px;}
+.track-row::before{content:""; position:absolute; top:7px; left:0; right:0; height:1px; background:var(--line);}
+.track-fill{position:absolute; top:7px; left:0; height:1px; background:var(--lav); width:0%; transition:width .5s cubic-bezier(.4,0,.2,1);}
+.track-ball{position:absolute; top:7px; left:0%; width:10px; height:10px; margin:-4.5px 0 0 -5px; border-radius:50%; background:radial-gradient(circle,#f1e9ff,#b9a3df 70%); box-shadow:0 0 10px 2px rgba(185,163,223,.55); transition:left .5s cubic-bezier(.4,0,.2,1); z-index:2; animation:bob 1.6s ease-in-out infinite;}
+@keyframes bob{0%,100%{transform:translateY(-1px);} 50%{transform:translateY(2px);}}
+.track-node{position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; gap:8px; flex:1;}
+.track-node .dot{width:14px; height:14px; border-radius:50%; background:var(--bg); border:1.5px solid var(--line); transition:background .35s, border-color .35s, box-shadow .35s;}
+.track-node label{font-size:10.5px; color:var(--muted); text-align:center; white-space:nowrap; transition:color .3s;}
+.track-node.done .dot{background:var(--lav-soft); border-color:var(--lav-soft);}
+.track-node.done label{color:var(--ink);}
+.track-node.active .dot{background:var(--lav); border-color:var(--lav); animation:pulseDot 1.4s ease-in-out infinite;}
+.track-node.active label{color:var(--lav);}
+@keyframes pulseDot{0%,100%{box-shadow:0 0 0 4px rgba(185,163,223,.16);} 50%{box-shadow:0 0 0 9px rgba(185,163,223,.04);}}
+.block-dots{display:flex; gap:4px; margin-top:2px;}
+.block-dots span{width:5px; height:5px; border-radius:50%; background:var(--line); transition:background .25s;}
+.block-dots span.cur{background:var(--lav);}
+.block-dots span.past{background:var(--lav-soft);}
+.stepper-head{display:flex; align-items:center; gap:16px; margin-bottom:16px; font-size:13px; color:var(--muted);}
+.progress{flex:1; height:2px; background:var(--line); border-radius:2px; overflow:hidden;}
+#progress-bar{height:100%; width:0%; background:var(--lav); transition:width .35s ease;}
+.step-box{
+  border:1px solid var(--line); border-radius:4px; padding:26px 26px; background:var(--panel2);
+  min-height:160px;
+}
+.step-box.enter{animation:stepIn .45s ease;}
+@keyframes stepIn{from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);}}
+.step-box h3{font-family:'Cormorant Garamond',serif; font-style:italic; font-size:1.3rem; margin:0 0 10px; color:var(--lav);}
+.step-box .detail{font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13.5px; color:var(--ink); background:rgba(185,163,223,.06); border:1px solid var(--line); border-radius:3px; padding:12px 14px; margin-top:12px; overflow-x:auto;}
+.step-box .placeholder{color:var(--muted); font-style:italic;}
+.block-row{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;}
+.block-chip{border:1px solid var(--line); border-radius:3px; padding:6px 11px; font-family:ui-monospace,monospace; font-size:13px;}
+.controls{display:flex; gap:10px; margin-top:18px; flex-wrap:wrap;}
+
+/* animated stage */
+.track-node{cursor:pointer;}
+.track-node:focus-visible{outline:1px solid var(--lav); outline-offset:4px; border-radius:3px;}
+.step-box{position:relative; overflow:hidden; min-height:470px; display:flex; flex-direction:column;
+  background:radial-gradient(ellipse at 50% 55%, rgba(185,163,223,.13), transparent 65%), var(--panel2);}
+.step-box::before{content:""; position:absolute; inset:-40px 0 0; pointer-events:none; opacity:.5;
+  background-image:radial-gradient(rgba(185,163,223,.35) 1px, transparent 1.5px); background-size:38px 38px;
+  animation:drift 9s linear infinite;}
+@keyframes drift{to{transform:translateY(38px);}}
+.step-box > *{position:relative;}
+.step-box h3{margin-bottom:4px; font-size:1.5rem;}
+.step-box .say{margin:0; color:var(--muted); font-size:14px; max-width:62ch;}
+.scene{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding-top:22px; text-align:center;}
+.mono,.orb,.tile,.chip,.eq{font-family:ui-monospace,Menlo,Consolas,monospace;}
+.pop,.rise,.fade,.left,.right{animation:var(--a) .6s cubic-bezier(.3,1.4,.5,1) var(--d,0ms) both;}
+.pop{--a:pop;} .rise{--a:rise;} .fade{--a:fade;} .left{--a:fromLeft;} .right{--a:fromRight;}
+@keyframes pop{from{opacity:0; transform:scale(.3);} to{opacity:1; transform:scale(1);}}
+@keyframes rise{from{opacity:0; transform:translateY(16px);} to{opacity:1; transform:none;}}
+@keyframes fade{from{opacity:0;} to{opacity:1;}}
+@keyframes fromLeft{from{opacity:0; transform:translateX(-70px);} to{opacity:1; transform:none;}}
+@keyframes fromRight{from{opacity:0; transform:translateX(70px);} to{opacity:1; transform:none;}}
+.eq{font-size:13.5px; color:var(--ink); overflow-wrap:anywhere;}
+.eq b,.lav{color:var(--lav); font-weight:500;}
+
+.orb{min-width:86px; height:86px; padding:0 14px; border-radius:999px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  border:1px solid var(--lav-soft); background:radial-gradient(circle at 35% 28%, #3a3052, #17131f 75%); font-size:17px; line-height:1.25; box-shadow:0 0 22px rgba(185,163,223,.18);}
+.orb small{font-family:'Cormorant Garamond',serif; font-style:italic; font-size:14px; color:var(--lav);}
+.orb.big{min-width:130px; height:110px; font-size:21px; border-color:var(--lav); animation:pop .7s cubic-bezier(.3,1.5,.5,1) var(--d) both, glow 2s ease-in-out calc(var(--d) + .7s) infinite;}
+@keyframes glow{0%,100%{box-shadow:0 0 18px rgba(185,163,223,.2);} 50%{box-shadow:0 0 40px rgba(185,163,223,.55);}}
+.fuse{display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap;}
+.op{font-size:24px; color:var(--lav);}
+.lanes{display:flex; flex-direction:column; gap:26px;}
+
+/* number line */
+.line{position:relative; width:88%; height:74px;}
+.line i{position:absolute; left:0; right:0; top:36px; height:2px; background:var(--lav-soft); transform-origin:left; animation:grow .9s ease var(--d) both;}
+@keyframes grow{from{transform:scaleX(0);} to{transform:scaleX(1);}}
+.line span{position:absolute; top:48px; font-size:12px; color:var(--muted); white-space:nowrap;}
+.line .marker{position:absolute; top:0; width:0; display:flex; flex-direction:column; align-items:center; animation:drop .8s cubic-bezier(.3,1.6,.5,1) var(--d) both;}
+.marker em{white-space:nowrap; font-style:normal; font-size:13px; color:var(--lav);}
+.marker u{width:12px; height:12px; margin-top:11px; border-radius:50%; background:var(--lav); box-shadow:0 0 12px var(--lav);}
+@keyframes drop{from{opacity:0; transform:translateY(-34px);} to{opacity:1; transform:none;}}
+
+/* tables */
+.rows{width:100%; max-width:520px; display:flex; flex-direction:column; gap:5px; max-height:220px; overflow:auto;}
+.row{display:grid; gap:8px; padding:6px 12px; border:1px solid var(--line); border-radius:3px; font-family:ui-monospace,monospace; font-size:12.5px; background:rgba(11,10,15,.6); overflow-wrap:anywhere; flex-shrink:0;}
+.row.c3{grid-template-columns:repeat(3,1fr);}
+.row.head{border-color:transparent; background:none; color:var(--muted); padding-block:0;}
+.row.hit{border-color:var(--lav); color:var(--lav);}
+.stamp{display:inline-block; border:1.5px solid var(--lav); color:var(--lav); border-radius:999px; padding:7px 20px; font-size:14px; animation:stamp .55s cubic-bezier(.3,1.5,.5,1) var(--d) both;}
+@keyframes stamp{from{opacity:0; transform:scale(2.4) rotate(-14deg);} to{opacity:1; transform:scale(1) rotate(-3deg);}}
+
+/* block size bars */
+.bars{width:100%; max-width:540px; display:flex; flex-direction:column; gap:12px; text-align:left;}
+.bar-top{display:flex; justify-content:space-between; gap:10px; font-size:12.5px; font-family:ui-monospace,monospace;}
+.bar{height:10px; border-radius:9px; background:rgba(185,163,223,.1); overflow:hidden; margin-top:4px;}
+.bar i{display:block; height:100%; background:linear-gradient(90deg,var(--lav-soft),var(--lav)); transform-origin:left; animation:grow .8s ease var(--d) both;}
+.bar.over i{background:#c98787;}
+.bad{color:#e2a3a3;}
+
+/* letters */
+.tiles{display:flex; flex-wrap:wrap; justify-content:center; gap:5px;}
+.tile{width:30px; height:38px; display:flex; align-items:center; justify-content:center; border:1px solid var(--lav-soft); border-radius:4px; background:#1f1a2c; font-size:16px;}
+.tile.junk{animation:pop .4s ease var(--d) both, fall .9s ease-in var(--f) forwards; border-style:dashed;}
+@keyframes fall{40%{opacity:1; border-color:#e2a3a3; color:#e2a3a3; transform:translateY(-8px) rotate(-8deg);} to{opacity:.12; border-color:#e2a3a3; transform:translateY(22px) rotate(35deg);}}
+.tile.padx{background:var(--lav); color:#161020;}
+.group{display:flex; gap:3px; padding:5px; border:1px dashed var(--line); border-radius:6px;}
+
+/* flip cards */
+.flips{display:flex; gap:12px; flex-wrap:wrap; justify-content:center; perspective:700px;}
+.flip{width:62px; height:78px; position:relative; transform-style:preserve-3d; animation:flip .9s ease var(--d) both;}
+@keyframes flip{to{transform:rotateY(180deg);}}
+.flip span{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; border:1px solid var(--lav); border-radius:6px; backface-visibility:hidden; -webkit-backface-visibility:hidden; font:24px ui-monospace,monospace; background:#1f1a2c;}
+.flip span+span{transform:rotateY(180deg); background:var(--lav); color:#161020;}
+.chip{display:inline-block; border:1px solid var(--lav); border-radius:4px; padding:9px 15px; font-size:18px; background:#1f1a2c; overflow-wrap:anywhere; max-width:100%;}
+.chip.out{background:var(--lav); color:#161020;}
+.arrow{color:var(--lav); font-size:20px; line-height:1; animation:fade .5s ease var(--d) both;}
+
+/* encryption machine */
+.machine{display:flex; align-items:center; justify-content:center; gap:16px; flex-wrap:wrap;}
+.gear{width:92px; height:92px; position:relative; display:flex; align-items:center; justify-content:center;}
+.gear::before,.gear::after{content:""; position:absolute; inset:0; border-radius:50%; border:2px dashed var(--lav); animation:spin 5s linear infinite;}
+.gear::after{inset:12px; border-style:dotted; animation-direction:reverse; animation-duration:3s;}
+.gear span{font:italic 17px 'Cormorant Garamond',serif; color:var(--lav);}
+.bits{display:flex; gap:4px; flex-wrap:wrap; justify-content:center; align-items:center; font-size:12.5px; color:var(--muted);}
+.bit{min-width:22px; padding:3px 0; border:1px solid var(--line); border-radius:3px; font-family:ui-monospace,monospace; animation:bitOn .5s ease var(--d) both;}
+@keyframes bitOn{from{background:transparent; color:var(--muted);} 50%{transform:translateY(-6px);} to{background:var(--lav); color:#161020;}}
+
+/* final */
+.algo{margin:0; padding:0 0 0 22px; text-align:left; display:flex; flex-direction:column; gap:7px; font-size:14px; max-width:560px; overflow-wrap:anywhere;}
+.algo li::marker{color:var(--lav);}
+.lock .open{animation:unshut .7s cubic-bezier(.5,1.8,.5,1) var(--d) both;}
+@keyframes unshut{to{transform:translateY(-14px);}}
+.assemble{display:flex; gap:10px; flex-wrap:wrap; justify-content:center;}
+.lock{width:74px; overflow:visible;}
+.lock .shackle{animation:shut .6s cubic-bezier(.5,1.8,.5,1) var(--d) both;}
+@keyframes shut{from{transform:translateY(-14px);} to{transform:none;}}
+
+.controls{align-items:center;}
+.controls .speed{margin-left:auto;}
+.key-card.ping{animation:ping .9s ease;}
+@keyframes ping{40%{border-color:var(--lav); box-shadow:0 0 22px rgba(185,163,223,.45); transform:translateY(-4px);}}
+@media(max-width:640px){
+  .step-box{padding:20px 14px; min-height:500px;}
+  .fuse{gap:6px;}
+  .orb{min-width:58px; height:58px; padding:0 8px; font-size:13.5px;}
+  .orb.big{min-width:96px; height:78px; font-size:16px;}
+  .op{font-size:18px;}
+  .track-node label{letter-spacing:-.02em;}
+  .track-node[data-stage="4"] label{font-size:7.5px;}
+  .controls .speed{margin-left:0;}
+}
+@media (prefers-reduced-motion:reduce){
+  .step-box::before,.scene *,.scene *::before,.scene *::after,.key-card.ping{animation-duration:.001s!important; animation-delay:0s!important; animation-iteration-count:1!important;}
+}
+
+
+footer{padding:40px 28px 60px; text-align:center; color:var(--muted); font-size:13px; font-style:italic; font-family:'Cormorant Garamond',serif;}
+
+@media(max-width:640px){
+  .hero-grid{grid-template-columns:1fr;}
+  .hero-panel{aspect-ratio:16/9;}
+  .form-grid{grid-template-columns:1fr 1fr;}
+  .keys-grid{grid-template-columns:repeat(2,1fr);}
+  .setup-grid{grid-template-columns:minmax(0,1fr);}
+  .form-grid input{min-width:0; width:100%;}
+  .key-icon{width:46px;}
+  .track-node label{font-size:8.5px;}
+  .track-row{margin-bottom:42px;}
+}
+</style>
+</head>
+<body>
+
+<div class="nav">
+  <nav class="nav-inner">
+    <a href="#setup">setup.</a>
+    <a href="#keys">keys.</a>
+    <a href="#process">process.</a>
+  </nav>
+</div>
+
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="badge">✴ a small encryption engine</span>
+      <h1>turning <em>words</em><br>into numbers.</h1>
+      <p class="sub">pick two primes, a public exponent, and a message — then watch RSA take it apart and put it back together, one step at a time, at your own pace.</p>
+    </div>
+    <div class="hero-panel"><div class="orbit"><div class="ring"></div></div></div>
+  </div>
+</section>
+
+<section id="setup" class="panel">
+  <div class="wrap">
+    <h2>setup.</h2>
+    <div class="setup-grid">
+      <div class="setup-form">
+        <div class="form-grid">
+          <label>p (prime)<input id="inp-p" type="number" value="1009"></label>
+          <label>q (prime)<input id="inp-q" type="number" value="3643"></label>
+          <label>e (public exponent)<input id="inp-e" type="number" value="5"></label>
+          <label class="full">message<input id="inp-msg" type="text" value="hello world" maxlength="80"></label>
+        </div>
+        <button id="btn-run" class="primary">begin encryption.</button>
+        <p id="err" class="err"></p>
+      </div>
+      <div class="setup-illustration" aria-hidden="true">
+        <svg viewBox="0 0 220 240" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="faceTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9caf2"/><stop offset="1" stop-color="#b9a3df"/></linearGradient>
+            <linearGradient id="faceLeft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8f7bb8"/><stop offset="1" stop-color="#6a5590"/></linearGradient>
+            <linearGradient id="faceRight" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6f5a99"/><stop offset="1" stop-color="#4c3c6e"/></linearGradient>
+            <linearGradient id="drum" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a66a8"/><stop offset="1" stop-color="#4c3c6e"/></linearGradient>
+          </defs>
+          <polygon points="110,18 150,40 110,62 70,40" fill="url(#faceTop)"/>
+          <polygon points="70,40 110,62 110,114 70,92" fill="url(#faceLeft)"/>
+          <polygon points="110,62 150,40 150,92 110,114" fill="url(#faceRight)"/>
+          <path d="M110,114 C108,140 92,150 90,172" fill="none" stroke="#9f86cf" stroke-width="1.4" stroke-dasharray="2 5"/>
+          <circle cx="104" cy="132" r="2.4" fill="#cbb8ef"/>
+          <circle cx="94" cy="155" r="2.4" fill="#cbb8ef"/>
+          <ellipse cx="90" cy="180" rx="30" ry="9" fill="url(#drum)"/>
+          <rect x="60" y="180" width="60" height="26" fill="url(#drum)"/>
+          <ellipse cx="90" cy="206" rx="30" ry="9" fill="#5a4885"/>
+          <circle cx="40" cy="60" r="2" fill="#9f86cf" opacity=".7"/>
+          <circle cx="170" cy="100" r="2" fill="#9f86cf" opacity=".7"/>
+          <rect x="168" y="150" width="7" height="7" fill="#8f7bb8" opacity=".5" transform="rotate(45 171 153)"/>
+        </svg>
+        <p>your inputs — p, q, e, and the message — feed straight into the engine below.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="keys" class="panel">
+  <div class="wrap">
+    <h2>keys.</h2>
+    <div class="keys-grid">
+      <div class="key-card"><span>n</span><strong id="k-n">—</strong></div>
+      <div class="key-card"><span>φ(n)</span><strong id="k-phi">—</strong></div>
+      <div class="key-card"><span>e</span><strong id="k-e">—</strong></div>
+      <div class="key-card"><span>d</span><strong id="k-d">—</strong></div>
+      <div class="key-card"><span>block size, k</span><strong id="k-k">—</strong></div>
+    </div>
+  </div>
+</section>
+
+<section id="process" class="panel">
+  <div class="wrap">
+    <div class="process-head">
+      <h2>process.</h2>
+      <svg class="key-icon" viewBox="0 0 100 60" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <circle cx="20" cy="30" r="14" fill="none" stroke="#b9a3df" stroke-width="2"/>
+        <circle cx="20" cy="30" r="5" fill="none" stroke="#b9a3df" stroke-width="2"/>
+        <line x1="33" y1="30" x2="88" y2="30" stroke="#b9a3df" stroke-width="2" stroke-dasharray="1 7" stroke-linecap="round"/>
+        <line x1="74" y1="30" x2="74" y2="40" stroke="#b9a3df" stroke-width="2"/>
+        <line x1="84" y1="30" x2="84" y2="44" stroke="#b9a3df" stroke-width="2"/>
+      </svg>
+    </div>
+    <div class="track-row" id="track-row">
+      <div class="track-fill" id="track-fill"></div>
+      <div class="track-ball" id="track-ball"></div>
+      <div class="track-node" data-stage="0"><span class="dot"></span><label>n · φ</label></div>
+      <div class="track-node" data-stage="1"><span class="dot"></span><label>check e</label></div>
+      <div class="track-node" data-stage="2"><span class="dot"></span><label>find d</label></div>
+      <div class="track-node" data-stage="3"><span class="dot"></span><label>block k</label></div>
+      <div class="track-node" data-stage="4"><span class="dot"></span><label>clean+pad</label></div>
+      <div class="track-node" data-stage="5"><span class="dot"></span><label>encrypt</label><div class="block-dots" id="block-dots"></div></div>
+      <div class="track-node" data-stage="6"><span class="dot"></span><label>cipher</label></div>
+      <div class="track-node" data-stage="7"><span class="dot"></span><label>decrypt</label><div class="block-dots" id="dec-dots"></div></div>
+    </div>
+    <div class="stepper-head">
+      <span id="step-count">step 0 / 0</span>
+      <div class="progress"><div id="progress-bar"></div></div>
+    </div>
+    <div id="step-box" class="step-box">
+      <p class="placeholder">fill in setup above and press “begin encryption.”</p>
+    </div>
+    <div class="controls">
+      <button id="btn-prev" disabled>◂ back</button>
+      <button id="btn-next" class="primary" disabled>next ▸</button>
+      <button id="btn-reset" disabled>reset ↺</button>
+      <button id="btn-replay" disabled>replay step ⟳</button>
+      <button id="btn-speed" class="speed" aria-label="animation speed">speed 1×</button>
+    </div>
+  </div>
+</section>
+
+<footer>✴ rsa visualizer — a quiet little project, encrypted here for you.</footer>
+
+<script>
+// ---------- RSA: runs cpp/rsa.cpp, compiled to WebAssembly (rebuild with web/build.py) ----------
+const WASM_B64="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b25nIGxvbmcpCEhlbmNyeXB0X3RleHQoc3RkOjpzdHJpbmcgY29uc3QmLCB1bnNpZ25lZCBsb25nIGxvbmcsIHVuc2lnbmVkIGxvbmcgbG9uZykJIHN0ZDo6c3RyaW5nOjphcHBlbmQoY2hhciBjb25zdCopCjdzdGQ6OnN0cmluZzo6aW5zZXJ0KHVuc2lnbmVkIGxvbmcsIHVuc2lnbmVkIGxvbmcsIGNoYXIpCyxzdGQ6OnN0cmluZzo6YWRkKGNoYXIgY29uc3QqLCB1bnNpZ25lZCBsb25nKQxIZGVjcnlwdF90ZXh0KHN0ZDo6c3RyaW5nIGNvbnN0JiwgdW5zaWduZWQgbG9uZyBsb25nLCB1bnNpZ25lZCBsb25nIGxvbmcpDQd3X2lucHV0Dgp3X2lzX3ByaW1lDwV3X2djZBAJd19tdWxfbW9kEQZ3X2tleXMSA3dfbhMDd19kFAd3X2Jsb2NrFQV3X2VuYxYFd19kZWMXCndfZW5jX3RleHQYCndfZGVjX3RleHQHEgEAD19fc3RhY2tfcG9pbnRlcgkKAQAHLnJvZGF0YQA4CXByb2R1Y2VycwEMcHJvY2Vzc2VkLWJ5AQxVYnVudHUgY2xhbmcRMTguMS4zICgxdWJ1bnR1MSkALA90YXJnZXRfZmVhdHVyZXMCKw9tdXRhYmxlLWdsb2JhbHMrCHNpZ24tZXh0";
+
+// a fresh copy of the C++ program for each run
+async function loadRsa(){
+  let x;
+  const text=ptr=>{
+    const mem=new Uint8Array(x.memory.buffer); let end=ptr; while(mem[end]) end++;
+    return new TextDecoder().decode(mem.subarray(ptr,end));
+  };
+  const bytes=Uint8Array.from(atob(WASM_B64),c=>c.charCodeAt(0));
+  const {instance}=await WebAssembly.instantiate(bytes,{env:{fail:ptr=>{ throw new Error('C++: '+text(ptr)); }}});
+  x=instance.exports;
+  const u=v=>BigInt.asUintN(64,v);
+  const send=str=>{
+    const data=new TextEncoder().encode(str), at=x.input_ptr();
+    if(data.length>1023) throw new Error('text is too long.');
+    const mem=new Uint8Array(x.memory.buffer); mem.set(data,at); mem[at+data.length]=0;
+  };
+  return {
+    isPrime:n=>x.is_prime(n)!==0,
+    gcd:(a,b)=>u(x.gcd(a,b)),
+    mulMod:(a,b,m)=>u(x.mul_mod(a,b,m)),
+    generateKeys:(p,q,e)=>{ x.generate_keys(p,q,e); return {n:u(x.key_n()),d:u(x.key_d())}; },
+    blockSize:n=>x.block_size(n),
+    decrypt:(C,n,d)=>u(x.decrypt(C,n,d)),
+    encryptText:(msg,n,e)=>{ send(msg); return text(x.encrypt_text(n,e)); },
+    decryptText:(c,n,d)=>{ send(c); return text(x.decrypt_text(n,d)); }
+  };
+}
+let rsa=null;
+
+// ---------- state ----------
+const $=id=>document.getElementById(id);
+const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SPEEDS=[1,1.5,2,0.5];
+let steps=[], idx=0, speed=1, seen=0;
+let clock=0, last=null, events=[];
+
+function cleanMsg(t){ return t.replace(/[^a-zA-Z]/g,'').toUpperCase(); }
+function esc(t){ return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+const at=ms=>`style="--d:${Math.round(ms)}ms"`;
+
+function clearKeys(){
+  ['#k-n','#k-phi','#k-e','#k-d','#k-k'].forEach(s=>{
+    const el=document.querySelector(s); el.textContent='—'; el.classList.remove('lit');
+  });
+}
+function reveal(sel,val,ping){
+  const el=document.querySelector(sel);
+  el.textContent=val; el.classList.add('lit');
+  if(ping){
+    const card=el.parentElement;
+    card.classList.remove('ping'); void card.offsetWidth; card.classList.add('ping');
+  }
+}
+
+// a number that shuffles, then settles at time t
+const roll=(val,t)=>`<span data-roll="${val}" data-at="${Math.round(t)}">${val}</span>`;
+
+// ---------- scenes (each returns {html, end}; times in ms) ----------
+function sceneModulus(p,q,n,phi){
+  const lane=(a,al,b,bl,r,rl,t)=>`<div class="fuse">
+    <div class="orb left" ${at(t)}><small>${al}</small>${a}</div><span class="op fade" ${at(t+500)}>×</span>
+    <div class="orb right" ${at(t)}><small>${bl}</small>${b}</div><span class="op fade" ${at(t+900)}>→</span>
+    <div class="orb big" ${at(t+1100)}><small>${rl}</small>${roll(r,t+2100)}</div></div>`;
+  return {end:4600, html:`<div class="lanes">${lane(p,'p',q,'q',n,'n',200)}${lane(p-1n,'p − 1',q-1n,'q − 1',phi,'φ(n)',1900)}</div>`};
+}
+
+function sceneCheckE(e,phi){
+  const rows=[]; let a=phi,b=e;
+  while(b!==0n){ rows.push([a,b,a%b]); [a,b]=[b,a%b]; }
+  const gap=Math.min(450,2800/rows.length);
+  const pos=Math.max(4,Math.min(96,Math.log(Number(e))/Math.log(Number(phi))*100));
+  const end=2000+rows.length*gap;
+  return {end:end+900, html:`
+    <div class="line"><i ${at(100)}></i><span style="left:0">1</span><span style="right:0">φ(n) = ${phi}</span>
+      <div class="marker" style="left:${pos}%; --d:900ms"><em>e = ${e}</em><u></u></div></div>
+    <div class="rows"><div class="row head c3 fade" ${at(1500)}><span>divide</span><span>by</span><span>remainder</span></div>
+      ${rows.map((r,i)=>`<div class="row c3 rise ${r[1]===1n||r[2]===0n?'hit':''}" ${at(1700+i*gap)}><span>${r[0]}</span><span>${r[1]}</span><span>${r[2]}</span></div>`).join('')}</div>
+    <div><span class="stamp" ${at(end)}>gcd = 1 · e is valid ✓</span></div>`};
+}
+
+function sceneFindD(e,d,phi){
+  // extended euclid, keeping the coefficient of e: every row satisfies t·e ≡ r (mod φ)
+  const rows=[[phi,0n],[e,1n]]; let r0=phi,t0=0n,r1=e,t1=1n;
+  while(r1!==1n){ const q=r0/r1; [r0,r1]=[r1,r0-q*r1]; [t0,t1]=[t1,t0-q*t1]; rows.push([r1,t1]); }
+  const gap=Math.min(520,3000/rows.length);
+  const end=500+rows.length*gap;
+  return {end:end+2800, html:`
+    <div class="rows"><div class="row head c3"><span>remainder r</span><span>multiplier t</span><span>t·e mod φ</span></div>
+      ${rows.map((r,i)=>`<div class="row c3 left ${r[0]===1n?'hit':''}" ${at(400+i*gap)}><span>${r[0]}</span><span>${r[1]}</span><span>${((r[1]*e)%phi+phi)%phi}</span></div>`).join('')}</div>
+    <div class="eq fade" ${at(end)}>remainder reached 1, so t is the inverse${t1<0n?` — negative, so add φ: ${t1} + ${phi}`:''}</div>
+    <div class="orb big" ${at(end+400)}><small>d</small>${roll(d,end+1300)}</div>
+    <div class="eq fade" ${at(end+1600)}>check: ${e} × ${d} mod ${phi} = <b>${(e*d)%phi}</b> ✓</div>`};
+}
+
+function sceneBlockSize(n,k){
+  const vals=[]; let z=25n;
+  for(let i=1;i<=k+1;i++){ vals.push(z); z=z*100n+25n; }
+  const shown=vals.map((v,i)=>({v,len:i+1})).slice(-5);
+  const max=Number(vals[vals.length-1]>n?vals[vals.length-1]:n);
+  const width=v=>Math.max(3,(Math.log10(Number(v))/Math.log10(max))*100);
+  const bar=(label,v,note,cls,t)=>`<div class="rise" ${at(t)}><div class="bar-top"><span>${label}</span><span class="${cls?'bad':''}">${note}</span></div>
+    <div class="bar ${cls}"><i style="width:${width(v)}%; --d:${t+150}ms"></i></div></div>`;
+  const end=1100+shown.length*600;
+  return {end:end+1400, html:`<div class="bars">${bar('the limit, n = '+n,n,'ceiling','',200)}
+    ${shown.map((o,i)=>bar(`${o.len} × “Z” → ${o.v}`,o.v,o.v<n?'fits ✓':'too big ✗',o.v<n?'':'over',900+i*600)).join('')}</div>
+    <div><span class="stamp" ${at(end)}>k = ${k} letter${k===1?'':'s'} per block</span></div>
+    <div class="eq fade" ${at(end+400)}>bar lengths use a log scale</div>`};
+}
+
+function sceneClean(msg,cleaned,padded,k){
+  const chars=[...msg];
+  const g1=Math.min(70,1500/chars.length);
+  const fallAt=500+chars.length*g1;
+  const t2=fallAt+1100;
+  const g2=Math.min(80,2000/padded.length);
+  const groups=[];
+  for(let i=0;i<padded.length;i+=k){
+    groups.push(`<div class="group">${[...padded.slice(i,i+k)].map((c,j)=>`<span class="tile pop ${i+j>=cleaned.length?'padx':''}" ${at(t2+(i+j)*g2+(i+j>=cleaned.length?500:0))}>${c}</span>`).join('')}</div>`);
+  }
+  const end=t2+padded.length*g2+900;
+  return {end:end+700, html:`
+    <div class="tiles">${chars.map((c,i)=>/[a-zA-Z]/.test(c)
+      ?`<span class="tile pop" ${at(i*g1)}>${c}</span>`
+      :`<span class="tile junk" style="--d:${Math.round(i*g1)}ms; --f:${Math.round(fallAt+i*15)}ms">${c===' '?'␣':esc(c)}</span>`).join('')}</div>
+    <div class="arrow" ${at(t2-300)}>↓</div>
+    <div class="tiles" style="gap:9px">${groups.join('')}</div>
+    <div class="eq fade" ${at(end)}>${padded.length} letters → <b>${groups.length} block${groups.length===1?'':'s'}</b>${padded.length>cleaned.length?` · ${padded.length-cleaned.length} × X added`:' · no padding needed'}</div>`};
+}
+
+function sceneNumbers(chunk,pairs,M){
+  const n=chunk.length, join=1100+n*450;
+  return {end:join+1900, html:`
+    <div class="flips">${[...chunk].map((c,j)=>`<div class="pop" ${at(j*150)}><div class="flip" ${at(900+j*450)}><span>${c}</span><span>${pairs[j]}</span></div></div>`).join('')}</div>
+    <div class="arrow" ${at(join)}>↓</div>
+    <div class="tiles">${pairs.map((v,j)=>`<span class="chip rise" ${at(join+200+j*160)}>${v}</span>`).join('')}</div>
+    <div class="arrow" ${at(join+400+n*160)}>↓</div>
+    <div class="chip out pop" ${at(join+600+n*160)}>M = ${M}</div>`};
+}
+
+function scenePower(base,e,n,result,L){
+  // square-and-multiply, reading the exponent's bits from the left
+  const bits=e.toString(2); let x=1n;
+  const gap=Math.max(90,Math.min(800,4200/bits.length));
+  const rows=[...bits].map((b,i)=>{
+    const sq=rsa.mulMod(x,x,n); x=b==='1'?rsa.mulMod(sq,base,n):sq;
+    return {b,sq,x,t:1100+i*gap};
+  });
+  const end=1300+bits.length*gap;
+  return {end:end+1500, html:`
+    <div class="machine"><div class="chip left" ${at(100)}>${L.in} = ${base}</div><span class="arrow" ${at(500)}>→</span>
+      <div class="gear pop" ${at(400)}><span>mod n</span></div><span class="arrow" ${at(end)}>→</span>
+      <div class="chip out pop" ${at(end)}>${L.out} = ${roll(result,end+800)}</div></div>
+    <div class="bits"><span>${L.exp} = ${e} in binary&nbsp;</span>${rows.map(r=>`<span class="bit" ${at(r.t)}>${r.b}</span>`).join('')}</div>
+    <div class="rows" data-follow>${rows.map((r,i)=>`<div class="row rise" ${at(r.t)} data-row="${Math.round(r.t)}"><span>${i+1}. bit ${r.b}: square → ${r.sq}${r.b==='1'?`, × ${L.in} → <b class="lav">${r.x}</b>`:''}  (mod ${n})</span></div>`).join('')}</div>
+    <div class="eq fade" ${at(end+900)}>${base}<sup>${e}</sup> mod ${n} = <b>${result}</b>${L.note}</div>`};
+}
+
+function sceneAssemble(blocks){
+  const gap=Math.min(380,2800/blocks.length);
+  const end=500+blocks.length*gap;
+  return {end:end+1800, html:`
+    <div class="assemble">${blocks.map((b,i)=>`<div class="pop" ${at(300+i*gap)}><div class="chip">${b.Cstr}</div><div class="eq" style="color:var(--muted)">${b.chunk}</div></div>`).join('')}</div>
+    <svg class="lock pop" ${at(end)} viewBox="0 0 60 76" aria-hidden="true">
+      <path class="shackle" style="--d:${Math.round(end+500)}ms" d="M16 38V24a14 14 0 0 1 28 0v14" fill="none" stroke="#b9a3df" stroke-width="5"/>
+      <rect x="7" y="35" width="46" height="35" rx="6" fill="#b9a3df"/><circle cx="30" cy="49" r="5" fill="#161020"/><rect x="28" y="51" width="4" height="10" fill="#161020"/></svg>
+    <div><span class="stamp" ${at(end+900)}>message sealed</span></div>`};
+}
+
+function scenePlan(blocks,d,n,k,nDigits){
+  const plan=[
+    `take the private key (n, d) = (${n}, ${d})`,
+    `split the ciphertext into blocks of ${nDigits} digits`,
+    `for each block, compute M = C<sup>d</sup> mod n by square-and-multiply`,
+    `write M with ${2*k} digits, adding leading zeros, and cut it into pairs`,
+    `turn each pair back into a letter: 00 = A … 25 = Z`,
+    `join the letters and remove the padding X`];
+  const t=900+plan.length*450;
+  return {end:t+blocks.length*100+900, html:`
+    <ol class="algo">${plan.map((x,i)=>`<li class="left" ${at(300+i*450)}>${x}</li>`).join('')}</ol>
+    <div class="assemble">${blocks.map((b,i)=>`<div class="chip pop" ${at(t+i*Math.min(250,1500/blocks.length))}>${b.Cstr}</div>`).join('')}</div>`};
+}
+
+function sceneLetters(M,k,text){
+  const digits=M.toString().padStart(2*k,'0');
+  const pairs=digits.match(/../g);
+  const t=1300+pairs.length*180, end=t+700+pairs.length*450;
+  return {end:end+1400, html:`
+    <div class="chip pop" ${at(100)}>M = ${M}</div><div class="arrow" ${at(500)}>↓</div>
+    <div class="eq fade" ${at(700)}>written with ${2*k} digits → <b>${digits}</b></div>
+    <div class="tiles">${pairs.map((v,j)=>`<span class="chip rise" ${at(1100+j*180)}>${v}</span>`).join('')}</div>
+    <div class="arrow" ${at(t)}>↓</div>
+    <div class="flips">${pairs.map((v,j)=>`<div class="pop" ${at(t+200+j*150)}><div class="flip" ${at(t+700+j*450)}><span>${v}</span><span>${text[j]}</span></div></div>`).join('')}</div>
+    <div class="chip out pop" ${at(end+400)}>${text}</div>`};
+}
+
+function sceneMessage(text,padCount){
+  const gap=Math.min(110,2200/text.length);
+  const end=500+text.length*gap;
+  return {end:end+1800, html:`
+    <svg class="lock pop" ${at(100)} viewBox="0 0 60 76" aria-hidden="true">
+      <path class="open" style="--d:600ms" d="M16 38V24a14 14 0 0 1 28 0v14" fill="none" stroke="#b9a3df" stroke-width="5"/>
+      <rect x="7" y="35" width="46" height="35" rx="6" fill="#b9a3df"/><circle cx="30" cy="49" r="5" fill="#161020"/><rect x="28" y="51" width="4" height="10" fill="#161020"/></svg>
+    <div class="tiles">${[...text].map((c,i)=>`<span class="tile pop ${i>=text.length-padCount?'junk':''}" style="--d:${Math.round(500+i*gap)}ms; --f:${Math.round(end+300)}ms">${c}</span>`).join('')}</div>
+    <div class="chip out pop" ${at(end+800)}>${text.slice(0,text.length-padCount)}</div>
+    <div><span class="stamp" ${at(end+1200)}>message recovered ✓</span></div>
+    <div class="eq fade" ${at(end+1400)}>${padCount?`${padCount} padding X removed · `:''}spaces and punctuation were dropped before encryption</div>`};
+}
+
+function buildSteps(p,q,e,msg){
+  const LIMIT=500000000n;
+  if(p<0n||q<0n||p>LIMIT||q>LIMIT) throw new Error("p and q must be between 2 and 500000000.");
+  if(!rsa.isPrime(p) || !rsa.isPrime(q)) throw new Error("p and q must both be prime.");
+  if(p===q) throw new Error("p and q must be different primes.");
+  const phi=(p-1n)*(q-1n);
+  if(e<=1n || e>=phi) throw new Error("e must be greater than 1 and less than φ(n).");
+  if(rsa.gcd(e,phi)!==1n) throw new Error("e must be coprime with φ(n) — pick another e.");
+  const {n,d}=rsa.generateKeys(p,q,e);
+  const k=rsa.blockSize(n);
+  const cleaned=cleanMsg(msg);
+  if(!cleaned) throw new Error("message needs at least one letter.");
+  const cipherText=rsa.encryptText(msg,n,e);          // C++ encrypt_text
+  const decrypted=rsa.decryptText(cipherText,n,d);    // C++ decrypt_text
+  const cipherBlocks=cipherText.split(' ');
+  const padded=cleaned+'X'.repeat((k-cleaned.length%k)%k);
+  const out=[];
+  const add=(stage,title,say,scene,extra={})=>out.push({stage,title,say,...scene,...extra});
+  add(0,'multiply the primes.','n is the modulus everything lives inside. φ(n) counts the numbers below n that share no factor with it.',
+    sceneModulus(p,q,n,phi), {reveals:[['#k-n',n.toString(),2300],['#k-phi',phi.toString(),4000]]});
+  const s1=sceneCheckE(e,phi);
+  add(1,'check the public exponent.','e must sit between 1 and φ(n) and share no factor with it. Euclid’s algorithm divides until nothing is left.',
+    s1, {reveals:[['#k-e',e.toString(),s1.end-700]]});
+  const s2=sceneFindD(e,d,phi);
+  add(2,'find the private exponent.','the extended Euclidean algorithm finds d, the one number that can reverse what e does.',
+    s2, {reveals:[['#k-d',d.toString(),s2.end-1500]]});
+  const s3=sceneBlockSize(n,k);
+  add(3,'measure the block size.','each block of letters becomes one number, and even the largest one must stay below n.',
+    s3, {reveals:[['#k-k',k.toString(),s3.end-1200]]});
+  add(4,'clean and pad the message.',`only letters survive. the tail is padded with X so the length divides into blocks of ${k}.`,
+    sceneClean(msg,cleaned,padded,k));
+
+  const nDigits=n.toString().length;
+  const blockTotal=padded.length/k;
+  const blocks=[];
+  for(let i=0;i<padded.length;i+=k){
+    const chunk=padded.slice(i,i+k);
+    let M=0n;
+    const pairs=[];
+    for(const ch of chunk){
+      const v=BigInt(ch.charCodeAt(0)-65);
+      pairs.push(v.toString().padStart(2,'0'));
+      M=M*100n+v;
+    }
+    const Cstr=cipherBlocks[blocks.length];
+    const C=BigInt(Cstr);
+    const blockIndex=blocks.length;
+    blocks.push({chunk,C,Cstr});
+    const info={blockIndex,blockTotal};
+    add(5,`block ${blockIndex+1} of ${blockTotal}: “${chunk}” → numbers.`,'each letter flips into its A=00 … Z=25 value, then the pairs join into one number M.',
+      sceneNumbers(chunk,pairs,M),info);
+    add(5,`block ${blockIndex+1} of ${blockTotal}: “${chunk}” → encrypt.`,'C = M^e mod n. the machine squares for every bit of e, and multiplies by M when the bit is 1.',
+      scenePower(M,e,n,C,{in:'M',out:'C',exp:'e',note:` → written as “${Cstr}”`}),info);
+  }
+  const cipher=cipherText;
+  add(6,'assemble the ciphertext.',`each value is zero-padded to ${nDigits} digits and joined in order.`,
+    sceneAssemble(blocks), {done:true, cipher});
+  add(7,'the decryption algorithm.','only the holder of the private key d can run these steps.',
+    scenePlan(blocks,d,n,k,nDigits));
+  blocks.forEach((b,i)=>{
+    const C=BigInt(b.Cstr), M=rsa.decrypt(C,n,d), info={decIndex:i};
+    const head=`decrypt block ${i+1} of ${blockTotal}`;
+    add(7,`${head}: undo the power.`,'M = C^d mod n. square for every bit of d, and multiply by C when the bit is 1.',
+      scenePower(C,d,n,M,{in:'C',out:'M',exp:'d',note:''}),info);
+    const letters=sceneLetters(M,k,decrypted.slice(i*k,(i+1)*k));
+    add(7,`${head}: numbers → letters.`,'cut M into pairs of digits and look up each letter.',letters,info);
+  });
+  add(7,'read the message.','join the blocks and trim the padding added earlier.',
+    sceneMessage(decrypted,padded.length-cleaned.length), {decIndex:blockTotal});
+  return out;
+}
+
+// ---------- playback ----------
+function updateTrack(){
+  const s=steps[idx];
+  const nodes=[...document.querySelectorAll('.track-node')];
+  const row=$('track-row').getBoundingClientRect();
+  const centre=i=>{ const r=nodes[i].getBoundingClientRect(); return (r.left+r.width/2-row.left)/row.width*100; };
+  let pct=centre(Math.min(s.stage,7));
+  if(s.stage===5){
+    const inStage=steps.filter(x=>x.stage===5);
+    pct+=(centre(6)-pct)*(inStage.indexOf(s)/inStage.length);
+  }
+  $('track-fill').style.width=pct+'%';
+  $('track-ball').style.left=pct+'%';
+  nodes.forEach(node=>{
+    const st=Number(node.dataset.stage), cur=Math.min(s.stage,7);
+    node.classList.toggle('active', st===cur);
+    node.classList.toggle('done', st<cur);
+  });
+  document.querySelectorAll('#dec-dots span').forEach((dot,i)=>{
+    dot.classList.toggle('cur', i===s.decIndex);
+    dot.classList.toggle('past', i<s.decIndex);
+  });
+  document.querySelectorAll('#block-dots span').forEach((dot,i)=>{
+    dot.classList.toggle('cur', s.stage===5 && i===s.blockIndex);
+    dot.classList.toggle('past', s.stage>5 || (s.stage===5 && i<s.blockIndex));
+  });
+}
+
+function render(){
+  const s=steps[idx], box=$('step-box');
+  box.innerHTML=`<h3 class="rise">${s.title}</h3><p class="say fade">${s.say}</p><div class="scene">${s.html}</div>`;
+  $('step-count').textContent=`step ${idx+1} / ${steps.length}`;
+  $('progress-bar').style.width=((idx+1)/steps.length*100)+'%';
+
+  clock=0; events=[]; seen=Math.max(seen,idx);
+
+  // keys from earlier steps show at once; this step's keys arrive with the animation
+  clearKeys();
+  for(let j=0;j<idx;j++) (steps[j].reveals||[]).forEach(([sel,val])=>reveal(sel,val));
+  (s.reveals||[]).forEach(([sel,val,t])=>events.push({t,run:()=>reveal(sel,val,true)}));
+
+  box.querySelectorAll('[data-roll]').forEach(el=>{
+    const val=el.dataset.roll, t=Number(el.dataset.at);
+    const shuffle=()=>val.replace(/\d/g,()=>Math.floor(Math.random()*10));
+    el.textContent=shuffle();
+    for(let x=t-800;x<t;x+=70) events.push({t:x,run:()=>el.textContent=shuffle()});
+    events.push({t,run:()=>el.textContent=val});
+  });
+  box.querySelectorAll('[data-follow] [data-row]').forEach(row=>{
+    events.push({t:Number(row.dataset.row),run:()=>{
+      const list=row.parentElement;
+      list.scrollTop=row.offsetTop-list.firstElementChild.offsetTop-list.clientHeight+row.offsetHeight+8;
+    }});
+  });
+
+  events.sort((a,b)=>a.t-b.t);
+  if(reduced) flush(Infinity);
+
+  box.getAnimations?.({subtree:true}).forEach(a=>a.playbackRate=speed);
+  $('btn-prev').disabled=idx===0;
+  $('btn-next').disabled=idx===steps.length-1;
+  updateTrack();
+}
+
+function flush(t){ while(events.length && events[0].t<=t) events.shift().run(); }
+
+function tick(now){
+  const dt=last===null?0:Math.min(100,now-last);
+  last=now;
+  if(steps.length){
+    clock+=dt*speed;
+    flush(clock);
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+function goTo(i){ idx=i; render(); }
+
+const CONTROLS=['btn-prev','btn-next','btn-reset','btn-replay'];
+
+$('btn-run').addEventListener('click',async()=>{
+  const err=$('err');
+  err.textContent='';
+  try{
+    const p=BigInt($('inp-p').value||0);
+    const q=BigInt($('inp-q').value||0);
+    const e=BigInt($('inp-e').value||0);
+    rsa=await loadRsa();
+    steps=buildSteps(p,q,e,$('inp-msg').value);
+    const totalBlocks=steps.find(s=>typeof s.blockTotal==='number')?.blockTotal || 0;
+    $('block-dots').innerHTML='<span></span>'.repeat(totalBlocks);
+    $('dec-dots').innerHTML=$('block-dots').innerHTML;
+    $('dec-dots').style.cssText='flex-wrap:wrap; justify-content:center; max-width:60px';
+    $('block-dots').style.cssText='flex-wrap:wrap; justify-content:center; max-width:60px';
+    CONTROLS.forEach(id=>$(id).disabled=false);
+    idx=0; seen=0; render();
+    $('process').scrollIntoView({behavior:reduced?'auto':'smooth',block:'start'});
+  }catch(ex){
+    err.textContent=ex.message;
+    steps=[]; events=[]; clearKeys();
+    $('step-box').innerHTML='<p class="placeholder">fix the setup above and try again.</p>';
+    $('step-count').textContent='step 0 / 0';
+    $('progress-bar').style.width='0%';
+    $('track-fill').style.width='0%';
+    $('track-ball').style.left='0%';
+    document.querySelectorAll('.track-node').forEach(node=>node.classList.remove('active','done'));
+    $('block-dots').innerHTML=''; $('dec-dots').innerHTML='';
+    CONTROLS.forEach(id=>$(id).disabled=true);
+  }
+});
+
+$('btn-next').addEventListener('click',()=>{ if(idx<steps.length-1) goTo(idx+1); });
+$('btn-prev').addEventListener('click',()=>{ if(idx>0) goTo(idx-1); });
+$('btn-reset').addEventListener('click',()=>goTo(0));
+$('btn-replay').addEventListener('click',()=>render());
+$('btn-speed').addEventListener('click',()=>{
+  speed=SPEEDS[(SPEEDS.indexOf(speed)+1)%SPEEDS.length];
+  $('btn-speed').textContent=`speed ${speed}×`;
+  $('step-box').getAnimations?.({subtree:true}).forEach(a=>a.playbackRate=speed);
+});
+document.querySelectorAll('.track-node').forEach(node=>{
+  node.tabIndex=0; node.setAttribute('role','button');
+  const jump=()=>{
+    const i=steps.findIndex(s=>s.stage===Number(node.dataset.stage));
+    if(i>=0 && i<=seen) goTo(i);
+  };
+  node.addEventListener('click',jump);
+  node.addEventListener('keydown',ev=>{ if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); jump(); } });
+});
+window.addEventListener('resize',()=>{ if(steps.length) updateTrack(); });
+</script>
+</body>
+</html>
