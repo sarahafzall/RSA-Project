@@ -3,35 +3,19 @@
 #include "rsa.h"
 using namespace std;
 
-void demoEncrypt(const std::string& text, uint64 n, uint64 e) { // B8
-	int k = block_size(n);
-	string newText = "";
-	for (int i = 0;i < text.length();i++) {
-		if (isalpha(text[i])) {
-			newText += toupper(text[i]);
-		}
+void demoEncrypt(string cleaned, int k) {
+    while (cleaned.size() % k != 0) {
+		cleaned += 'X';
 	}
-	while (newText.length() % k != 0) {     //while it is not a multiple of k
-		newText.append("X");
-	}
-
-	//split into k-groups
-	int start = 0;  int end = 0;
-	uint64 M = 0;
-	for (int i = 0;i < newText.length();i++) {
-		M = 0;
-		if (end - start == k) {
-			for (int j = start;j < end;j++) {
-				M = (M * 100) + (newText[j] - 'A');
-			}
-			cout << M << " ";
-			start+=k;
+    for (size_t s = 0; s < cleaned.size(); s += k) {
+        if (s){
+			cout << " ";
 		}
-		else {
-			end++;
-		}
+        for (int j = 0; j < k; j++) {
+            int v = cleaned[s + j] - 'A';
+            cout << v / 10 << v % 10;
+        }
 	}
-
 }
 
 
@@ -71,7 +55,7 @@ int main() {
 	}
 	cout << cleaned;
 	cout << "\nPlaintext: ";
-	demoEncrypt(cleaned, n, e);
+	demoEncrypt(cleaned,block_size(n));
 	string cipher = encrypt_text(message, n, e);
 	cout << "\nCipher Text: " << cipher;
 	cout << "\nDecrypted: " << decrypt_text(cipher, n, d);
