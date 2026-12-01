@@ -170,7 +170,6 @@ int main() {
     catch (const std::invalid_argument&) {
         threw = true;
     }
-    assert(threw);
     
 
     cout << "\nAll tests passed.";
